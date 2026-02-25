@@ -1,183 +1,108 @@
-# Uniswap v4 Hook Template
+# Autonomous Liquidity Optimization Hook
 
-**A template for writing Uniswap v4 Hooks 🦄**
+<p align="left">
+  <img src="./assets/uniswap-v4-mark.svg" alt="Uniswap v4" width="28" />
+  <img src="./assets/reactive-mark.svg" alt="Reactive" width="28" />
+</p>
 
-### Get Started
+Deterministic autonomous LP management for Uniswap v4 using Reactive callbacks.
 
-This template provides a starting point for writing Uniswap v4 Hooks, including a simple example and preconfigured test environment. Start by creating a new repository using the "Use this template" button at the top right of this page. Alternatively you can also click this link:
+## Problem
+Institutional LP strategies usually depend on offchain bots/keepers. That introduces liveness, trust, and operational risk.
 
-[![Use this Template](https://img.shields.io/badge/Use%20this%20Template-101010?style=for-the-badge&logo=github)](https://github.com/uniswapfoundation/v4-template/generate)
+## Solution
+This monorepo implements an Origin -> Reactive -> Destination architecture:
+- Origin hook emits telemetry on swap activity.
+- Reactive contract subscribes to telemetry, computes deterministic volatility regime, and emits callback payloads.
+- Destination executor authenticates callback source and applies rebalance through strategy manager.
 
-1. The example hook [Counter.sol](src/Counter.sol) demonstrates the `beforeSwap()` and `afterSwap()` hooks
-2. The test template [Counter.t.sol](test/Counter.t.sol) preconfigures the v4 pool manager, test tokens, and test liquidity.
+No offchain keeper is required for strategy decisioning.
 
-<details>
-<summary>Updating to v4-template:latest</summary>
+## Repository Layout
+```text
+/
+  context/
+  assets/
+  docs/
+  scripts/
+  contracts/
+  reactive/
+  frontend/
+  shared/
+  spec.md
+  README.md
+  SECURITY.md
+  CONTRIBUTING.md
+  .github/workflows/ci.yml
+```
 
-This template is actively maintained -- you can update the v4 dependencies, scripts, and helpers:
-
+## Quick Start
+### 1) Bootstrap pinned dependencies
 ```bash
-git remote add template https://github.com/uniswapfoundation/v4-template
-git fetch template
-git merge template/main <BRANCH> --allow-unrelated-histories
+./scripts/bootstrap.sh
+./scripts/verify-deps.sh
 ```
 
-</details>
-
-### Requirements
-
-This template is designed to work with Foundry (stable). If you are using Foundry Nightly, you may encounter compatibility issues. You can update your Foundry installation to the latest stable version by running:
-
-```
-foundryup
+### 2) Contracts
+```bash
+cd contracts
+forge build
+forge test
+forge coverage
 ```
 
-To set up the project, run the following commands in your terminal to install dependencies and run the tests:
-
-```
-forge install
+### 3) Reactive contract package
+```bash
+cd reactive
+forge build
 forge test
 ```
 
-### Local Development
-
-Other than writing unit tests (recommended!), you can only deploy & test hooks on [anvil](https://book.getfoundry.sh/anvil/) locally. Scripts are available in the `script/` directory, which can be used to deploy hooks, create pools, provide liquidity and swap tokens. The scripts support both local `anvil` environment as well as running them directly on a production network.
-
-### Executing locally with using **Anvil**:
-
-1. Start Anvil (or fork a specific chain using anvil):
-
+### 4) Frontend
 ```bash
-anvil
+cd frontend
+pnpm install
+pnpm build
 ```
 
-or
-
+### 5) Demo targets
 ```bash
-anvil --fork-url <YOUR_RPC_URL>
+make demo-local
+make demo-sepolia
 ```
 
-2. Execute scripts:
+## Required Dependency Pins
+Pinned and verified:
+- `lib/v4-periphery`: `3779387e5d296f39df543d23524b050f89a62917`
+- `lib/v4-core`: `59d3ecf53afa9264a16bba0e38f4c5d2231f80bc`
+- `contracts/lib` and `reactive/lib` are symlinked to root `lib/` so all Foundry packages resolve identical commits.
 
-```bash
-forge script script/00_DeployHook.s.sol \
-    --rpc-url http://localhost:8545 \
-    --private-key <PRIVATE_KEY> \
-    --broadcast
-```
+## Integrations
+- Uniswap v4 hooks and periphery/core primitives
+- Reactive subscription + callback event transport model
 
-### Using **RPC URLs** (actual transactions):
+## Live Deployments
+- Base Sepolia:
+  - Hook: `0xB2508741131eFedF376f0FB0b7050AE8c6B800C0`
+  - StrategyManager: `0x79cBeC5f3f54d24d105F13B95E417fc97c8CB775`
+  - RebalanceExecutor: `0xF03d524E94aBff7923E0d2139A453Bc2afaE3e57`
+- Reactive Lasna:
+  - LiquidityOptimizationReactive: `0x9E76ac4D0D660248724cc7626B168A1D677fB0A8`
+- Full registry and tx links: [`docs/deployment.md`](./docs/deployment.md)
 
-:::info
-It is best to not store your private key even in .env or enter it directly in the command line. Instead use the `--account` flag to select your private key from your keystore.
-:::
+## Documentation Index
+- [Architecture Spec](./spec.md)
+- [Overview](./docs/overview.md)
+- [Architecture](./docs/architecture.md)
+- [Strategy](./docs/strategy.md)
+- [Security](./docs/security.md)
+- [Deployment](./docs/deployment.md)
+- [Demo](./docs/demo.md)
+- [API](./docs/api.md)
+- [Testing](./docs/testing.md)
+- [Frontend](./docs/frontend.md)
 
-### Follow these steps if you have not stored your private key in the keystore:
-
-<details>
-
-1. Add your private key to the keystore:
-
-```bash
-cast wallet import <SET_A_NAME_FOR_KEY> --interactive
-```
-
-2. You will prompted to enter your private key and set a password, fill and press enter:
-
-```
-Enter private key: <YOUR_PRIVATE_KEY>
-Enter keystore password: <SET_NEW_PASSWORD>
-```
-
-You should see this:
-
-```
-`<YOUR_WALLET_PRIVATE_KEY_NAME>` keystore was saved successfully. Address: <YOUR_WALLET_ADDRESS>
-```
-
-::: warning
-Use `history -c` to clear your command history.
-:::
-
-</details>
-
-1. Execute scripts:
-
-```bash
-forge script script/00_DeployHook.s.sol \
-    --rpc-url <YOUR_RPC_URL> \
-    --account <YOUR_WALLET_PRIVATE_KEY_NAME> \
-    --sender <YOUR_WALLET_ADDRESS> \
-    --broadcast
-```
-
-You will prompted to enter your wallet password, fill and press enter:
-
-```
-Enter keystore password: <YOUR_PASSWORD>
-```
-
-### Key Modifications to note:
-
-1. Update the `token0` and `token1` addresses in the `BaseScript.sol` file to match the tokens you want to use in the network of your choice for sepolia and mainnet deployments.
-2. Update the `token0Amount` and `token1Amount` in the `CreatePoolAndAddLiquidity.s.sol` file to match the amount of tokens you want to provide liquidity with.
-3. Update the `token0Amount` and `token1Amount` in the `AddLiquidity.s.sol` file to match the amount of tokens you want to provide liquidity with.
-4. Update the `amountIn` and `amountOutMin` in the `Swap.s.sol` file to match the amount of tokens you want to swap.
-
-### Verifying the hook contract
-
-```bash
-forge verify-contract \
-  --rpc-url <URL> \
-  --chain <CHAIN_NAME_OR_ID> \
-  # Generally etherscan
-  --verifier <Verification_Provider> \
-  # Use --etherscan-api-key <ETHERSCAN_API_KEY> if you are using etherscan
-  --verifier-api-key <Verification_Provider_API_KEY> \
-  --constructor-args <ABI_ENCODED_ARGS> \
-  --num-of-optimizations <OPTIMIZER_RUNS> \
-  <Contract_Address> \
-  <path/to/Contract.sol:ContractName>
-  --watch
-```
-
-### Troubleshooting
-
-<details>
-
-#### Permission Denied
-
-When installing dependencies with `forge install`, Github may throw a `Permission Denied` error
-
-Typically caused by missing Github SSH keys, and can be resolved by following the steps [here](https://docs.github.com/en/github/authenticating-to-github/connecting-to-github-with-ssh)
-
-Or [adding the keys to your ssh-agent](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent#adding-your-ssh-key-to-the-ssh-agent), if you have already uploaded SSH keys
-
-#### Anvil fork test failures
-
-Some versions of Foundry may limit contract code size to ~25kb, which could prevent local tests to fail. You can resolve this by setting the `code-size-limit` flag
-
-```
-anvil --code-size-limit 40000
-```
-
-#### Hook deployment failures
-
-Hook deployment failures are caused by incorrect flags or incorrect salt mining
-
-1. Verify the flags are in agreement:
-   - `getHookCalls()` returns the correct flags
-   - `flags` provided to `HookMiner.find(...)`
-2. Verify salt mining is correct:
-   - In **forge test**: the _deployer_ for: `new Hook{salt: salt}(...)` and `HookMiner.find(deployer, ...)` are the same. This will be `address(this)`. If using `vm.prank`, the deployer will be the pranking address
-   - In **forge script**: the deployer must be the CREATE2 Proxy: `0x4e59b44847b379578588920cA78FbF26c0B4956C`
-     - If anvil does not have the CREATE2 deployer, your foundry may be out of date. You can update it with `foundryup`
-
-</details>
-
-### Additional Resources
-
-- [Uniswap v4 docs](https://docs.uniswap.org/contracts/v4/overview)
-- [v4-periphery](https://github.com/uniswap/v4-periphery)
-- [v4-core](https://github.com/uniswap/v4-core)
-- [v4-by-example](https://v4-by-example.org)
+## Assumptions / TBD
+- `context/uniswap_docs` is used as local Uniswap v4 docs source.
+- Callback proxy addresses are configured per environment.
+- This iteration targets deterministic baseline strategy and demoability first.
