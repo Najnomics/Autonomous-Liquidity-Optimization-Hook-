@@ -1,0 +1,17 @@
+[
+  {
+    "type": "event",
+    "name": "TelemetryEmitted",
+    "inputs": [
+      { "name": "poolId", "type": "bytes32", "indexed": true },
+      { "name": "tick", "type": "int24", "indexed": false },
+      { "name": "tickDelta", "type": "int24", "indexed": false },
+      { "name": "liquidity", "type": "uint128", "indexed": false },
+      { "name": "lpFee", "type": "uint24", "indexed": false },
+      { "name": "volumeProxy", "type": "uint256", "indexed": false },
+      { "name": "ewmaAbsTickDelta", "type": "uint256", "indexed": false },
+      { "name": "timestamp", "type": "uint256", "indexed": false },
+      { "name": "sequence", "type": "uint256", "indexed": false }
+    ]
+  }
+]

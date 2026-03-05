@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  FOUNDRY_PROFILE: ci
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Bootstrap Dependencies
+        run: ./scripts/bootstrap.sh
+
+      - name: Verify Dependency Pins
+        run: ./scripts/verify-deps.sh
+
+      - name: Build Contracts
+        run: |
+          cd contracts
+          forge build
+
+      - name: Test Contracts
+        run: |
+          cd contracts
+          forge test -vvv
+
+      - name: Coverage Contracts
+        run: |
+          cd contracts
+          forge coverage
+
+      - name: Build Reactive Package
+        run: |
+          cd reactive
+          forge build
+          forge test -vvv
+
+      - name: Build Frontend
+        run: |
+          cd frontend
+          pnpm install --frozen-lockfile=false
+          pnpm build
+
+      - name: Verify Commit Count (best-effort)
+        continue-on-error: true
+        run: ./scripts/verify_commits.sh

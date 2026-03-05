@@ -1,0 +1,16 @@
+[
+  {
+    "type": "function",
+    "name": "previewRange",
+    "stateMutability": "view",
+    "inputs": [
+      { "name": "currentTick", "type": "int24" },
+      { "name": "volatilityMetric", "type": "uint256" }
+    ],
+    "outputs": [
+      { "name": "lowerTick", "type": "int24" },
+      { "name": "upperTick", "type": "int24" },
+      { "name": "regime", "type": "uint8" }
+    ]
+  }
+]

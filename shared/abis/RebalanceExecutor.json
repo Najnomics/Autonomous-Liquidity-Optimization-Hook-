@@ -1,0 +1,16 @@
+[
+  {
+    "type": "function",
+    "name": "rebalance",
+    "stateMutability": "nonpayable",
+    "inputs": [
+      { "name": "reactVM", "type": "address" },
+      { "name": "poolId", "type": "bytes32" },
+      { "name": "lowerTick", "type": "int24" },
+      { "name": "upperTick", "type": "int24" },
+      { "name": "nonce", "type": "uint256" },
+      { "name": "extra", "type": "bytes" }
+    ],
+    "outputs": []
+  }
+]

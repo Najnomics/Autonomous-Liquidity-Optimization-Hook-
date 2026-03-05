@@ -1,0 +1,12 @@
+[profile.default]
+bytecode_hash = "none"
+solc_version = "0.8.30"
+evm_version = "cancun"
+libs = ["lib"]
+out = "out"
+src = "src"
+test = "test"
+via_ir = true
+
+[fmt]
+line_length = 120

@@ -9,6 +9,11 @@ import {ReactiveMath} from "./libraries/ReactiveMath.sol";
 contract LiquidityOptimizationReactive is ReactiveBase {
     using ReactiveMath for int24;
     error VMOnly();
+    error RNOnly();
+    error OwnerOnly();
+    error InvalidOwner();
+    error SubscriptionsAlreadyActive();
+    error SubscriptionActivationFailed(uint256 index);
 
     bytes32 public constant TELEMETRY_TOPIC0 =
         keccak256("TelemetryEmitted(bytes32,int24,int24,uint128,uint24,uint256,uint256,uint256,uint256)");
@@ -57,9 +62,13 @@ contract LiquidityOptimizationReactive is ReactiveBase {
         uint256 sequence;
     }
 
+    address public owner;
+    bool public subscriptionsActive;
     ReactiveConfig public config;
     ReactiveWindow public window;
 
+    event SubscriptionsActivated(uint256 expectedCount);
+    event OwnerUpdated(address indexed previousOwner, address indexed newOwner);
     event RegimeUpdated(bytes32 indexed poolId, uint8 indexed regime, uint256 rollingAbsTickDelta, int24 tick);
     event RebalancePlanned(
         bytes32 indexed poolId,
@@ -77,19 +86,63 @@ contract LiquidityOptimizationReactive is ReactiveBase {
         _;
     }
 
-    constructor(ReactiveConfig memory cfg) payable {
-        config = cfg;
+    modifier rnOnly() {
+        if (vm) revert RNOnly();
+        _;
+    }
 
-        if (!vm) {
-            service.subscribe(
-                cfg.originChainId,
-                cfg.hook,
-                uint256(TELEMETRY_TOPIC0),
-                uint256(cfg.poolId),
-                REACTIVE_IGNORE,
-                REACTIVE_IGNORE
-            );
-        }
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert OwnerOnly();
+        _;
+    }
+
+    constructor(ReactiveConfig memory cfg) payable {
+        owner = msg.sender;
+        config = cfg;
+    }
+
+    function transferOwnership(address newOwner) external onlyOwner {
+        if (newOwner == address(0)) revert InvalidOwner();
+        address previousOwner = owner;
+        owner = newOwner;
+        emit OwnerUpdated(previousOwner, newOwner);
+    }
+
+    function activateSubscriptions() external rnOnly onlyOwner {
+        if (subscriptionsActive) revert SubscriptionsAlreadyActive();
+
+        bool ok = _subscribeTelemetry();
+        if (!ok) revert SubscriptionActivationFailed(0);
+
+        subscriptionsActive = true;
+        emit SubscriptionsActivated(expectedSubscriptionCount());
+    }
+
+    function expectedSubscriptionCount() public pure returns (uint256) {
+        return 1;
+    }
+
+    function systemDebt() public view returns (uint256 debt) {
+        if (address(service).code.length == 0) return 0;
+        return service.debt(address(this));
+    }
+
+    function subscriptionHealth()
+        external
+        view
+        returns (
+            bool _subscriptionsActive,
+            uint256 _expectedSubscriptionCount,
+            uint256 contractBalance,
+            uint256 debt,
+            bool debtCovered
+        )
+    {
+        _subscriptionsActive = subscriptionsActive;
+        _expectedSubscriptionCount = expectedSubscriptionCount();
+        contractBalance = address(this).balance;
+        debt = systemDebt();
+        debtCovered = contractBalance >= debt;
     }
 
     function react(IReactive.LogRecord calldata log) external vmOnly {
@@ -133,8 +186,8 @@ contract LiquidityOptimizationReactive is ReactiveBase {
             return;
         }
 
-        uint256 nonce = window.lastNonce + 1;
-        window.lastNonce = nonce;
+        uint256 nonce = window.lastNonce;
+        window.lastNonce = nonce + 1;
         window.lastDecisionTime = uint64(block.timestamp);
         window.lastRebalanceTick = tick;
         window.lastLowerTick = lowerTick;
@@ -146,5 +199,20 @@ contract LiquidityOptimizationReactive is ReactiveBase {
 
         emit RebalancePlanned(config.poolId, nonce, regime, lowerTick, upperTick, tick, ewmaAbsTickDelta);
         emit Callback(config.destinationChainId, config.executor, config.callbackGasLimit, callbackPayload);
+    }
+
+    function _subscribeTelemetry() internal returns (bool) {
+        try service.subscribe(
+            config.originChainId,
+            config.hook,
+            uint256(TELEMETRY_TOPIC0),
+            uint256(config.poolId),
+            REACTIVE_IGNORE,
+            REACTIVE_IGNORE
+        ) {
+            return true;
+        } catch {
+            return false;
+        }
     }
 }

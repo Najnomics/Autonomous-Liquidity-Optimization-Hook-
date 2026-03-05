@@ -19,10 +19,27 @@ contract ReactiveBaseHarness is ReactiveBase {
 
 contract SystemContractHarness {
     uint256 public subscribeCount;
+    uint256 public nextDebt;
+    bool public revertOnSubscribe;
 
     function subscribe(uint256, address, uint256, uint256, uint256, uint256) external {
+        if (revertOnSubscribe) revert("subscribe failed");
         subscribeCount++;
     }
+
+    function debt(address) external view returns (uint256) {
+        return nextDebt;
+    }
+
+    function setDebt(uint256 amount) external {
+        nextDebt = amount;
+    }
+
+    function setRevertOnSubscribe(bool value) external {
+        revertOnSubscribe = value;
+    }
+
+    receive() external payable {}
 }
 
 contract ReactiveMathHarness {
@@ -77,24 +94,125 @@ contract LiquidityOptimizationReactiveTest is Test {
 
     function testReactiveBasePayAndReceive() public {
         assertTrue(baseHarness.vm());
+        vm.expectRevert(ReactiveBase.AuthorizedSenderOnly.selector);
         baseHarness.pay(1);
+
+        vm.deal(address(baseHarness), 2);
+        vm.prank(SERVICE_ADDR);
+        baseHarness.pay(1);
+        assertEq(baseHarness.lastPaidAmount(), 1);
+
+        SystemContractHarness stub = new SystemContractHarness();
+        vm.etch(SERVICE_ADDR, address(stub).code);
+        stub = SystemContractHarness(payable(SERVICE_ADDR));
+        stub.setDebt(1);
+
+        vm.deal(address(baseHarness), 2);
+        baseHarness.coverDebt();
         assertEq(baseHarness.lastPaidAmount(), 1);
 
         baseHarness.setVmMode(false);
         assertFalse(baseHarness.vm());
 
-        vm.deal(address(this), 1 ether);
         (bool ok,) = address(baseHarness).call{value: 1 wei}("");
         assertTrue(ok);
     }
 
-    function testConstructorSubscribesWhenServiceExists() public {
+    function testConstructorHasNoSubscribeSideEffects() public {
         SystemContractHarness stub = new SystemContractHarness();
         vm.etch(SERVICE_ADDR, address(stub).code);
 
         LiquidityOptimizationReactive deployed = new LiquidityOptimizationReactive(cfg);
         assertFalse(deployed.vm());
-        assertEq(SystemContractHarness(SERVICE_ADDR).subscribeCount(), 1);
+        assertEq(SystemContractHarness(payable(SERVICE_ADDR)).subscribeCount(), 0);
+        assertFalse(deployed.subscriptionsActive());
+    }
+
+    function testActivateSubscriptionsStrictSuccess() public {
+        SystemContractHarness stub = new SystemContractHarness();
+        vm.etch(SERVICE_ADDR, address(stub).code);
+
+        LiquidityOptimizationReactive deployed = new LiquidityOptimizationReactive(cfg);
+        assertFalse(deployed.vm());
+        assertEq(SystemContractHarness(payable(SERVICE_ADDR)).subscribeCount(), 0);
+
+        deployed.activateSubscriptions();
+        assertEq(SystemContractHarness(payable(SERVICE_ADDR)).subscribeCount(), 1);
+        assertTrue(deployed.subscriptionsActive());
+    }
+
+    function testActivateSubscriptionsRevertsOnSubscribeFailure() public {
+        SystemContractHarness stub = new SystemContractHarness();
+        vm.etch(SERVICE_ADDR, address(stub).code);
+
+        SystemContractHarness(payable(SERVICE_ADDR)).setRevertOnSubscribe(true);
+        LiquidityOptimizationReactive deployed = new LiquidityOptimizationReactive(cfg);
+
+        vm.expectRevert(abi.encodeWithSelector(LiquidityOptimizationReactive.SubscriptionActivationFailed.selector, 0));
+        deployed.activateSubscriptions();
+
+        assertEq(SystemContractHarness(payable(SERVICE_ADDR)).subscribeCount(), 0);
+        assertFalse(deployed.subscriptionsActive());
+    }
+
+    function testActivateSubscriptionsOwnerAndModeGuards() public {
+        address attacker = address(0xA11CE);
+
+        vm.expectRevert(LiquidityOptimizationReactive.RNOnly.selector);
+        reactive.activateSubscriptions();
+
+        SystemContractHarness stub = new SystemContractHarness();
+        vm.etch(SERVICE_ADDR, address(stub).code);
+        LiquidityOptimizationReactive deployed = new LiquidityOptimizationReactive(cfg);
+
+        vm.prank(attacker);
+        vm.expectRevert(LiquidityOptimizationReactive.OwnerOnly.selector);
+        deployed.activateSubscriptions();
+
+        vm.expectRevert(LiquidityOptimizationReactive.InvalidOwner.selector);
+        deployed.transferOwnership(address(0));
+
+        deployed.transferOwnership(attacker);
+        vm.prank(attacker);
+        deployed.transferOwnership(address(this));
+
+        deployed.activateSubscriptions();
+        vm.expectRevert(LiquidityOptimizationReactive.SubscriptionsAlreadyActive.selector);
+        deployed.activateSubscriptions();
+    }
+
+    function testSubscriptionHealthReportsExpectedValues() public {
+        // VM mode with no system contract code: debt should be treated as 0.
+        (
+            bool activeVm,
+            uint256 expectedVm,
+            uint256 balanceVm,
+            uint256 debtVm,
+            bool coveredVm
+        ) = reactive.subscriptionHealth();
+        assertFalse(activeVm);
+        assertEq(expectedVm, 1);
+        assertEq(balanceVm, 0);
+        assertEq(debtVm, 0);
+        assertTrue(coveredVm);
+
+        SystemContractHarness stub = new SystemContractHarness();
+        vm.etch(SERVICE_ADDR, address(stub).code);
+        SystemContractHarness(payable(SERVICE_ADDR)).setDebt(5 ether);
+
+        LiquidityOptimizationReactive deployed = new LiquidityOptimizationReactive{value: 2 ether}(cfg);
+        (bool active1,, uint256 balance1, uint256 debt1, bool covered1) = deployed.subscriptionHealth();
+        assertFalse(active1);
+        assertEq(balance1, 2 ether);
+        assertEq(debt1, 5 ether);
+        assertFalse(covered1);
+
+        vm.deal(address(deployed), 8 ether);
+        (bool active2,, uint256 balance2, uint256 debt2, bool covered2) = deployed.subscriptionHealth();
+        assertFalse(active2);
+        assertEq(balance2, 8 ether);
+        assertEq(debt2, 5 ether);
+        assertTrue(covered2);
     }
 
     function testReactRevertsWhenNotVmMode() public {
@@ -240,6 +358,26 @@ contract LiquidityOptimizationReactiveTest is Test {
         IReactive.LogRecord memory log = _buildTelemetryLog(chainId, hook, pool, -420, -12, 55);
         reactive.react(log);
         assertEq(_sampleCount(), 0);
+    }
+
+    function testFuzzSubscriptionHealthDebtCoverage(uint128 balanceRaw, uint128 debtRaw) public {
+        SystemContractHarness stub = new SystemContractHarness();
+        vm.etch(SERVICE_ADDR, address(stub).code);
+
+        uint256 balance = uint256(balanceRaw);
+        uint256 debt = uint256(debtRaw);
+        SystemContractHarness(payable(SERVICE_ADDR)).setDebt(debt);
+
+        LiquidityOptimizationReactive deployed = new LiquidityOptimizationReactive(cfg);
+        vm.deal(address(deployed), balance);
+
+        (bool active, uint256 expectedCount, uint256 contractBalance, uint256 systemDebt, bool debtCovered) =
+            deployed.subscriptionHealth();
+        assertFalse(active);
+        assertEq(expectedCount, 1);
+        assertEq(contractBalance, balance);
+        assertEq(systemDebt, debt);
+        assertEq(debtCovered, balance >= debt);
     }
 
     function _buildTelemetryLog(uint256 chainId, address hook, bytes32 poolId, int24 tick, int24 tickDelta, uint256 ewma)
