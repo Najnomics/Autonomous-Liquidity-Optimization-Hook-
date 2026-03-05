@@ -11,6 +11,10 @@
 ![Forge Tests](https://img.shields.io/badge/Forge%20Tests-Passing-success)
 ![Coverage](https://img.shields.io/badge/Coverage-100%25-brightgreen)
 
+## Integrations
+- Uniswap v4 (hook + pool manager + position manager flow)
+- Reactive Network (subscription + `react(LogRecord)` + callback transport)
+
 Production-grade autonomous liquidity manager for Uniswap v4.
 
 This system monitors pool telemetry from a v4 hook, computes deterministic volatility regimes on Reactive, then executes authenticated rebalances on destination without keeper bots.
@@ -30,10 +34,6 @@ This repo implements a deterministic Origin -> Reactive -> Destination architect
 - Reactive contract: subscribes to telemetry and computes rebalance decisions
 - Destination executor: verifies callback authenticity (`callbackProxy` + `reactVM`) and forwards rebalance
 - Strategy manager: applies safe range repositioning with nonce, cooldown, and threshold guards
-
-## Integrations
-- Uniswap v4 (hook + pool manager + position manager flow)
-- Reactive Network (subscription + `react(LogRecord)` + callback transport)
 
 ## Major Components
 - `contracts/src/LiquidityOptimizationHook.sol`
