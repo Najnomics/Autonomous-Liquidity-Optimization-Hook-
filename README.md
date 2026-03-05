@@ -68,7 +68,7 @@ flowchart TD
 ### Architecture Flow (Subgraphs)
 ```mermaid
 flowchart LR
-    subgraph Origin Chain (Base Sepolia)
+    subgraph OC["Origin Chain (Base Sepolia)"]
         PM[PoolManager]
         HK[LiquidityOptimizationHook]
         EX[RebalanceExecutor]
@@ -77,7 +77,7 @@ flowchart LR
         EX -->|executeRebalance| SM
     end
 
-    subgraph Reactive Network (Lasna RVM)
+    subgraph RN["Reactive Network (Lasna RVM)"]
         RC[LiquidityOptimizationReactive]
         SYS[System Contract / Subscription]
         SYS --> RC
