@@ -17,3 +17,6 @@ context/
 
 # Node modules
 node_modules/
+lib/
+.vscode/
+
